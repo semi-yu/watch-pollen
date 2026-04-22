@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 기상청 꽃가루농도위험지수 조회 스크립트
-사용법: python3 pollen_query.py --type oak --areaNo 4115000000 --time 2026041706
+사용법: python3 pollen_query.py --type oak --areaNo 4100000000 --time 2026041706
 """
 
 import argparse
@@ -10,12 +10,28 @@ import os
 import sys
 import urllib.parse
 import urllib.request
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
+
+KST = timezone(timedelta(hours=9))
+
+
+def latest_announcement_time() -> str:
+    now = datetime.now(KST)
+    if now.hour >= 18:
+        return now.strftime("%Y%m%d18")
+    elif now.hour >= 6:
+        return now.strftime("%Y%m%d06")
+    else:
+        yesterday = now - timedelta(days=1)
+        return yesterday.strftime("%Y%m%d18")
+
+BASE_URL = "https://apis.data.go.kr/1360000/HealthWthrIdxServiceV3"
 
 OPERATIONS = {
     "oak":  "getOakPollenRiskIdxV3",
     "pine": "getPinePollenRiskIdxV3",
-    "weed": "getWeedsPollenRiskIdxV3",
+    "weed": "getWeedsPollenRiskndxV3",
 }
 
 GRADE = {"0": "없음", "1": "낮음", "2": "보통", "3": "높음", "4": "매우높음"}
@@ -38,7 +54,7 @@ def load_secret(secret_path: Path) -> dict:
 
 
 def fetch_pollen(operation: str, service_key: str, area_no: str, time: str,
-                 base_url: str, num_of_rows: int = 10, page_no: int = 1,
+                 num_of_rows: int = 10, page_no: int = 1,
                  data_type: str = "JSON") -> dict:
     params = urllib.parse.urlencode({
         "serviceKey": service_key,
@@ -48,7 +64,7 @@ def fetch_pollen(operation: str, service_key: str, area_no: str, time: str,
         "areaNo": area_no,
         "time": time,
     })
-    url = f"{base_url}/{operation}?{params}"
+    url = f"{BASE_URL}/{operation}?{params}"
     req = urllib.request.Request(url, headers={"Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=20) as resp:
         body = resp.read().decode("utf-8")
@@ -101,33 +117,27 @@ def main():
     parser.add_argument("--type", choices=["oak", "pine", "weed"], default="oak",
                         help="꽃가루 종류: oak(참나무) / pine(소나무) / weed(잡초류)")
     parser.add_argument("--areaNo", default="", help="행정구역코드 10자리 (빈값: 전체)")
-    parser.add_argument("--time", required=True, help="발표시각 YYYYMMDDHH (예: 2026041706)")
+    parser.add_argument("--time", default=None, help="발표시각 YYYYMMDDHH (예: 2026041706), 생략 시 현재 시각 기준 자동 계산")
     parser.add_argument("--numOfRows", type=int, default=10)
     parser.add_argument("--pageNo", type=int, default=1)
     parser.add_argument("--raw", action="store_true", help="원본 JSON 출력")
     args = parser.parse_args()
 
-    watch_pollen_home = os.environ.get("WATCH_POLLEN_HOME")
-    if watch_pollen_home:
-        secret_path = Path(watch_pollen_home) / ".secret"
-    else:
-        secret_path = Path(__file__).parent.parent / ".secret"
-    secret = load_secret(secret_path)
+    time = args.time or latest_announcement_time()
 
-    service_key = secret.get("KMA_POLLEN_API_KEY") or os.environ.get("KMA_POLLEN_API_KEY", "")
-    base_url = secret.get("KMA_POLLEN_API_URL") or os.environ.get("KMA_POLLEN_API_URL", "")
+    service_key = os.environ.get("KMA_POLLEN_API_KEY", "")
+    if not service_key:
+        secrets_env = Path.home() / ".config" / "watch-pollen" / "secrets.env"
+        service_key = load_secret(secrets_env).get("KMA_POLLEN_API_KEY", "")
 
     if not service_key:
-        print("오류: KMA_POLLEN_API_KEY가 .secret 파일에 없습니다.", file=sys.stderr)
-        sys.exit(1)
-    if not base_url:
-        print("오류: KMA_POLLEN_API_URL이 .secret 파일에 없습니다.", file=sys.stderr)
+        print("오류: KMA_POLLEN_API_KEY가 환경변수 또는 ~/.config/watch-pollen/secrets.env에 없습니다.", file=sys.stderr)
         sys.exit(1)
 
     operation = OPERATIONS[args.type]
 
-    print(f"요청: {base_url}/{operation}")
-    print(f"  areaNo={args.areaNo or '(전체)'}  time={args.time}  type={args.type}")
+    print(f"요청: {BASE_URL}/{operation}")
+    print(f"  areaNo={args.areaNo or '(전체)'}  time={time}  type={args.type}")
     print()
 
     try:
@@ -135,10 +145,9 @@ def main():
             operation=operation,
             service_key=service_key,
             area_no=args.areaNo,
-            time=args.time,
+            time=time,
             num_of_rows=args.numOfRows,
             page_no=args.pageNo,
-            base_url=base_url,
         )
     except Exception as e:
         print(f"요청 실패: {e}", file=sys.stderr)

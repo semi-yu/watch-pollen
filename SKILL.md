@@ -1,13 +1,13 @@
 ---
 name: watch-pollen
-description: 기상청 꽃가루농도위험지수 API로 도·광역시 단위의 참나무·소나무(3~6월)·잡초류(8~10월) 꽃가루 위험지수를 조회하고 오늘~글피 4일치 단계를 요약한다.
+description: 기상청 꽃가루농도위험지수 API로 도·광역시 단위의 참나무·소나무·잡초류 꽃가루 위험지수를 조회하고 오늘~글피 4일치 단계를 요약한다.
 ---
 
 # watch-pollen
 
 ## What this skill does
 
-기상청 꽃가루농도위험지수 API(`HealthWthrIdxServiceV3`)를 `scripts/pollen_query.py`로 조회해 꽃가루 위험지수를 요약한다.
+기상청 꽃가루농도위험지수 API를 `scripts/pollen_query.py`로 조회해 지역  별 꽃가루 위험지수를 요약한다.
 
 - **발표 주기**: 일 2회 (06:00, 18:00 KST)
 - **지수 단계**: 없음 / 낮음 / 보통 / 높음 / 매우높음
@@ -21,8 +21,6 @@ description: 기상청 꽃가루농도위험지수 API로 도·광역시 단위�
 | 소나무 (pine) | `getPinePollenRiskIdxV3` | 3~6월 |
 | 잡초류 (weed) | `getWeedsPollenRiskndxV3` | 8~10월 |
 
-**시기 외 요청 규칙**: 사용자가 서비스 기간 외 조회를 요청하면 조회하지 않고 제공 기간을 안내한다.
-
 ## When to use
 
 - "경기도 오늘 참나무 꽃가루 어때?"
@@ -31,39 +29,38 @@ description: 기상청 꽃가루농도위험지수 API로 도·광역시 단위�
 
 ## When NOT to use
 
-- 7월, 11~2월 참나무·소나무 조회 요청 → 제공 기간(3~6월) 안내
-- 11~7월 잡초류 조회 요청 → 제공 기간(8~10월) 안내
+**시기 외 요청 규칙**: 사용자가 서비스 기간 외 조회를 요청하면 조회하지 않고 제공 기간을 안내한다.
 
 ## Prerequisites
 
+- 인터넷 가능
 - `python3` 3.8+
-- `watch-pollen` 저장소 클론 및 `.secret` 파일 설정
+- 원본 API(공공데이터포털) 접근 가능
 
-## Setup
+## Installation
 
-```bash
-git clone https://github.com/your-org/watch-pollen $WATCH_POLLEN_HOME
-cp $WATCH_POLLEN_HOME/.secret.example $WATCH_POLLEN_HOME/.secret
-# .secret 에 KMA_POLLEN_API_KEY 입력
-chmod 600 $WATCH_POLLEN_HOME/.secret
-```
+### 1) Resolve credential
 
-환경변수 설정 (셸 프로파일에 추가):
-```bash
-export WATCH_POLLEN_HOME=/path/to/watch-pollen
-```
+- 여기서의 Credential은 공공 API에 접근하기 위한 serviceKey를 의미한다
+- [공공데이터포털](https://www.data.go.kr/data/15085289/openapi.do) 에서 발급받을 수 있음을 안내한다
 
-`.secret` 형식 (`.secret.example` 참고):
-```
-KMA_POLLEN_API_KEY=<공공데이터포털 발급 API 키>
-KMA_POLLEN_API_URL=https://apis.data.go.kr/1360000/HealthWthrIdxServiceV3
-```
+다음 절차에 따라 Credential을 확인한다
+1. 환경변수에 이미 포함된 경우 그것을 사용한다
+2. `~/.config/watch-pollen/secrets.env` (기본 fallback) -- plain dotenv, PERM 600
+3. 없다면 유저에게 물어 2에 저장한다
+
+- 키 명으로 `KMA_POLLEN_API_KEY` 를 사용한다
+
+## Troubleshooting
+
+- 참나무·소나무: 3~6월, 잡초류: 8~10월만 서비스한다
+- `미발표` 출력시, 금일 18시 발표는 당일 예보를 포함하지 않는다
 
 ## 지역 단위 규칙
 
 꽃가루 API는 **도 및 광역시 단위**만 지원한다.
 
-- 사용자가 시·군·구 이하 상세 주소를 제공하면: `"꽃가루 API는 도/광역시 단위까지만 지원합니다. [도/광역시명]으로 조회합니다."` 안내 후 상위 행정단위로 변환해 조회한다.
+- 사용자가 시·군·구 이하 주소를 제공시: `"꽃가루 API는 도/광역시 단위까지만 지원합니다. [도/광역시명]으로 조회합니다."` 안내 후 상위 행정단위로 변환해 조회한다
 - 예: "수원시 영통구" → 경기도(`4100000000`)로 변환
 
 ### areaNo 코드표 (도·광역시)
@@ -90,39 +87,44 @@ KMA_POLLEN_API_URL=https://apis.data.go.kr/1360000/HealthWthrIdxServiceV3
 
 ## Workflow
 
-### 1. 시기 확인
+### 1) Ask location, date and time
 
-오늘 날짜 기준으로 요청된 꽃가루 종류의 서비스 기간인지 확인한다. 범위 외면 조회 없이 안내한다.
+- 지역 정보 없이 조회하지 않는다.
+- 날짜가 주어지지 않으면 오늘을 기준으로 한다.
+- 주어진 지역과 날짜를 요청된 꽃가루 종류의 서비스 기간인지 확인한다. 범위 외면 조회 없이 안내한다.
+- 시간이 주어지지 않으면 KST 현재 시각 기준 가장 최근 발표 시각을 선택한다.
+  - 06:00 이후 ~ 17:59: `YYYYMMDD06`
+  - 18:00 이후: `YYYYMMDD18`
+  - 06:00 이전: 전날 `YYYYMMDD18`
 
-### 2. 지역 변환
+### 2) Convert location to `areaNo`
 
-사용자 입력에서 도·광역시를 추출해 areaNo로 변환한다. 시군구 이하 상세 주소는 사용하지 않는다.
+- 사용자 입력에서 도·광역시를 추출해 areaNo로 변환한다. 시군구 이하 상세 주소는 사용하지 않는다.
 
-### 3. 발표 시각 결정
+### 3) Execute pollen_query.py
 
-KST 현재 시각 기준 가장 최근 발표 시각(06 또는 18)을 선택한다.
-
-- 06:00 이후 ~ 17:59: `time = YYYYMMDD06`
-- 18:00 이후: `time = YYYYMMDD18`
-- 06:00 이전: 전날 `YYYYMMDD18`
-
-### 4. pollen_query.py 실행
+다음을 실행한다
 
 ```bash
-python3 $WATCH_POLLEN_HOME/scripts/pollen_query.py \
-  --type oak \
-  --areaNo 4100000000 \
-  --time 2026041706
+python scripts/pollen_query.py \
+    --type oak \
+    --areaNo 4100000000
+```
+
+`--time`을 생략하면 스크립트가 현재 KST 시각을 기준으로 가장 최근 발표 시각을 자동 계산한다. 특정 시각을 지정하려면:
+
+```bash
+  --time 2026041706   # YYYYMMDDHH, HH = 06 또는 18
 ```
 
 옵션:
 - `--type` — `oak` / `pine` / `weed`
 - `--areaNo` — 도·광역시 10자리 코드
-- `--time` — 발표시각 `YYYYMMDDHH` (HH = 06 또는 18)
+- `--time` — 발표시각 (생략 시 현재 시각 기준 자동 계산)
 - `--numOfRows` — 기본값 10
 - `--raw` — 원본 JSON 출력
 
-### 5. 출력 해석
+### 4) Summarize output
 
 ```
 [참나무 꽃가루 위험지수]
@@ -136,6 +138,7 @@ python3 $WATCH_POLLEN_HOME/scripts/pollen_query.py \
 ```
 
 - `미발표`: 해당 시점에 아직 예보 미제공
+  - 18시에는 당일 꽃가루 정보를 제공하지 않는다
 - `없음`: 예보는 있으나 농도 0 (위험 없음)
 
 ## Done when
@@ -147,13 +150,12 @@ python3 $WATCH_POLLEN_HOME/scripts/pollen_query.py \
 ## Failure modes
 
 - 서비스 기간 외 조회 → 조회 없이 기간 안내
-- `.secret` 미설정 → `KMA_POLLEN_API_KEY가 .secret 파일에 없습니다` 오류
-- API 미활용신청 → HTTP 500 `Unexpected errors`
+- `.secret` 미설정 + `KMA_POLLEN_API_KEY` 환경변수도 없음 → 스크립트가 오류 출력 후 종료
+- 공공데이터포털의 일시적 장애 → 안내하고 종료
 - 시군구 이하 주소 입력 → 도·광역시로 변환 후 진행
 
 ## Notes
 
 - API 활용신청: https://www.data.go.kr/data/15085289/openapi.do
-- `WATCH_POLLEN_HOME` 미설정 시 스크립트 위치 기준(`scripts/../.secret`)으로 fallback
 - serviceKey는 `.secret` 파일에서만 관리하며 클라이언트에 노출하지 않는다
 - 잡초류 오퍼레이션명(`getWeedsPollenRiskndxV3`)은 오타처럼 보이나 공식 명칭이다
