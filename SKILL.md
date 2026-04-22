@@ -150,12 +150,12 @@ python scripts/pollen_query.py \
 ## Failure modes
 
 - 서비스 기간 외 조회 → 조회 없이 기간 안내
-- `.secret` 미설정 + `KMA_POLLEN_API_KEY` 환경변수도 없음 → 스크립트가 오류 출력 후 종료
+- `KMA_POLLEN_API_KEY` 환경변수 미설정 + `~/.config/watch-pollen/secrets.env` 없음 → 스크립트가 오류 출력 후 종료
 - 공공데이터포털의 일시적 장애 → 안내하고 종료
 - 시군구 이하 주소 입력 → 도·광역시로 변환 후 진행
 
 ## Notes
 
 - API 활용신청: https://www.data.go.kr/data/15085289/openapi.do
-- serviceKey는 `.secret` 파일에서만 관리하며 클라이언트에 노출하지 않는다
+- serviceKey는 환경변수 또는 `~/.config/watch-pollen/secrets.env`(PERM 600)로 관리하며 클라이언트에 노출하지 않는다
 - 잡초류 오퍼레이션명(`getWeedsPollenRiskndxV3`)은 오타처럼 보이나 공식 명칭이다
